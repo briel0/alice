@@ -254,7 +254,7 @@ def execute_tool(name: str, args: dict) -> str:
     return f"Ferramenta desconhecida: {name}"
 
 # Ferramentas que gravam algum estado. Uma resposta que diz "registrei" sem nenhuma delas ter rodado na mesma
-# mensagem é falsa (backlog, item 22: o modelo imitava "Registrei mais 1 série" sem chamar log_exercise).
+# mensagem é falsa (docs/decisoes/confirmacao-de-gravacao.md: o modelo imitava "Registrei mais 1 série" sem chamar log_exercise).
 WRITE_TOOLS = {"add_task", "complete_task", "move_task", "remove_task", "add_memory", "add_reminder",
                "cancel_reminder", "create_card", "log_exercise", "remove_exercise", "log_body_weight",
                "cf_pick", "cf_record", "cf_skip"}

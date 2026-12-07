@@ -79,5 +79,5 @@ exercício no repositório do Treinos (`~/projetos/ecossistema/treinos`). Siga a
 
 - Marque ou tire do INBOX os itens resolvidos, como `alice` e dentro de `data/` (`sudo -u alice sh -c "cd /opt/alice/app/data && ..."`),
   e faça um commit no repositório de dados. Não use `cd` fora do `sudo`: o diretório é fechado para outros usuários.
-- Se a causa for um bug da ALICE, aponte o item do backlog no AGENTS.md (confirmação fantasma: item 22; exercício
+- Se a causa for um bug da ALICE, aponte o item de `docs/backlog.md` ou o arquivo de `docs/decisoes/` (confirmação fantasma: `confirmacao-de-gravacao.md`; exercício
   fora do catálogo: item 23) e acrescente o caso novo ali, com data.

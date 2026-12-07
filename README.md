@@ -27,7 +27,7 @@ cp examples/diretrizes.example.md data/diretrizes.md   # opcional
 uv run python main.py
 ```
 
-Sem `ALLOWED_TELEGRAM_USER_ID`, o bot responde a qualquer pessoa e mostra o ID de quem escreveu; defina-o antes de usar de verdade.
+Sem `ALLOWED_TELEGRAM_USER_ID`, o bot não atende ninguém: só responde, em chat privado, com o ID de quem escreveu, para você copiar no `.env`. Configurado, só atende esse ID em chat privado e ignora os outros sem responder.
 
 ## Seus dados
 

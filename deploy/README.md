@@ -36,7 +36,7 @@ Roda com systemd numa VM pequena (Ubuntu 24.04, 512 MB + swap bastam). Não prec
    ```
 6. Teste pelo Telegram: `/start`, um pedido simples e `/tarefas`. Confira `git -C /opt/alice/app/data log` para ver o commit da mudança.
 
-## Filtro de e-mails (opcional, item 14 do AGENTS.md)
+## Filtro de e-mails (opcional, item 14 do backlog; decisões em `docs/decisoes/filtro-notificacoes.md`)
 
 A ALICE lê o Gmail **só com permissão de leitura** (`gmail.readonly`), a cada 5 min, e avisa no Telegram o que importa; o resto vai para os resumos das 12h e 19h. O texto dos e-mails nunca chega ao agente com ferramentas.
 

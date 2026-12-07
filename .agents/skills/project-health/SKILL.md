@@ -30,10 +30,10 @@ Leia `src/*.py` e `main.py` inteiros (o projeto é pequeno). Procure:
 
 ## 4. Documentação vs. realidade
 
-Compare o código com `AGENTS.md`, `README.md` e, se existir, `data/blueprint.md` (privado):
+Compare o código com `AGENTS.md`, `docs/backlog.md`, `docs/decisoes/`, `README.md` e, se existir, `data/blueprint.md` (privado):
 
 - Arquivos, comandos ou features citados que não existem (ou o contrário).
-- Itens da seção "Problemas conhecidos" do `AGENTS.md` que já foram resolvidos ou que ainda estão abertos.
+- Itens de `docs/backlog.md` que já foram resolvidos ou que ainda estão abertos.
 
 ## 5. Filtro de complexidade
 
@@ -60,4 +60,4 @@ DEPOIS    — o que vale fazer quando o AGORA estiver estável
 NÃO AGORA — ideias tentadoras que devem esperar, e por quê
 ```
 
-No final, ofereça (sem executar): corrigir os itens do AGORA e atualizar a seção "Problemas conhecidos" do `AGENTS.md`.
+No final, ofereça (sem executar): corrigir os itens do AGORA e atualizar o `docs/backlog.md`.

@@ -1,4 +1,4 @@
-"""Filtro de notificações e e-mails (item 14 do AGENTS.md).
+"""Filtro de notificações e e-mails (item 14 do backlog; decisões em docs/decisoes/filtro-notificacoes.md).
 
 Fronteira inegociável: o texto de e-mails e notificações não é confiável e nunca chega ao agente que tem
 ferramentas. Por isso este pacote não importa src.agent, src.history, src.mcp_server nem src.cli, e nenhum

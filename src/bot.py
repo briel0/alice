@@ -7,10 +7,12 @@ from telegram.error import BadRequest
 from telegram.ext import (
     Application,
     ApplicationBuilder,
+    ApplicationHandlerStop,
     CallbackQueryHandler,
     CommandHandler,
     ContextTypes,
     MessageHandler,
+    TypeHandler,
     filters,
 )
 from src import reminders
@@ -30,40 +32,34 @@ logger = logging.getLogger(__name__)
 # O httpx loga a URL de cada requisição, e a URL da API do Telegram contém o token do bot
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
-def is_authorized(user_id: int) -> bool:
-    """Verifica se o usuário é o dono autorizado do bot."""
-    if ALLOWED_TELEGRAM_USER_ID is None:
-        return True
-    return user_id == ALLOWED_TELEGRAM_USER_ID
+def is_authorized(update: Update) -> bool:
+    """Só o dono, em chat privado. Sem ALLOWED_TELEGRAM_USER_ID, ninguém passa (fail-closed)."""
+    user, chat = update.effective_user, update.effective_chat
+    return (
+        ALLOWED_TELEGRAM_USER_ID is not None
+        and user is not None and user.id == ALLOWED_TELEGRAM_USER_ID
+        # Em grupo, a resposta seria vista por todos os membros
+        and chat is not None and chat.type == constants.ChatType.PRIVATE
+    )
 
-async def check_auth_or_warn(update: Update) -> bool:
-    """Valida permissão e orienta caso não esteja autorizado."""
-    user = update.effective_user
-    if not user:
-        return False
-        
-    if not is_authorized(user.id):
+async def auth_gate(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Roda antes de todos os handlers (grupo -1) e para o update de quem não é o dono."""
+    if not isinstance(update, Update) or is_authorized(update):
+        return
+    user, chat = update.effective_user, update.effective_chat
+    if ALLOWED_TELEGRAM_USER_ID is None and update.message and chat and chat.type == constants.ChatType.PRIVATE:
+        # Primeira configuração: mostra o ID para o dono colocar no .env, sem processar nada
         await update.message.reply_text(
-            f"⛔ Acesso restrito.\nSeu ID de usuário no Telegram é: `{user.id}`.\n"
-            f"Adicione `ALLOWED_TELEGRAM_USER_ID={user.id}` no arquivo .env para autorizar.",
-            parse_mode=constants.ParseMode.MARKDOWN
+            f"⛔ ALLOWED_TELEGRAM_USER_ID não configurado. Seu ID do Telegram é `{user.id}`.",
+            parse_mode=constants.ParseMode.MARKDOWN,
         )
-        return False
-    return True
+    elif update.callback_query:
+        await update.callback_query.answer("⛔ Acesso restrito.")
+    # Estranhos não recebem resposta: nem confirma que o bot existe
+    logger.warning("Update recusado: user=%s chat=%s", user.id if user else None, chat.id if chat else None)
+    raise ApplicationHandlerStop
 
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not await check_auth_or_warn(update):
-        return
-        
-    user = update.effective_user
-    warning = ""
-    if ALLOWED_TELEGRAM_USER_ID is None:
-        warning = (
-            f"\n\n⚠️ *Atenção de Segurança:*\n"
-            f"Seu Telegram ID é: `{user.id}`.\n"
-            f"Adicione `ALLOWED_TELEGRAM_USER_ID={user.id}` no seu `.env` para travar o acesso apenas para você."
-        )
-
     msg = (
         f"ALICE online. 🧠✨\n"
         f"*(ALICE Lembra, Integra, Cobra e Executa)*\n\n"
@@ -76,26 +72,17 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     await update.message.reply_text(msg, parse_mode=constants.ParseMode.MARKDOWN)
 
 async def consumo_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not await check_auth_or_warn(update):
-        return
     await update.message.reply_text(get_usage_summary(), parse_mode=constants.ParseMode.MARKDOWN)
 
 async def tarefas_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not await check_auth_or_warn(update):
-        return
     tasks_md = read_tasks_markdown()
     await update.message.reply_text(tasks_md)
 
 async def reset_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not await check_auth_or_warn(update):
-        return
     clear_history()
     await update.message.reply_text("🧹 Contexto de conversa limpo! Próxima mensagem iniciará um diálogo do zero.")
 
 async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not await check_auth_or_warn(update):
-        return
-        
     text = update.message.text
     if not text:
         return
@@ -111,9 +98,6 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         await update.message.reply_text(f"❌ Ocorreu um erro ao processar: {e}")
 
 async def handle_voice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not await check_auth_or_warn(update):
-        return
-        
     voice = update.message.voice or update.message.audio
     if not voice:
         return
@@ -215,8 +199,6 @@ async def stop_reminder_loop(app: Application) -> None:
             task.cancel()
 
 async def lembretes_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not await check_auth_or_warn(update):
-        return
     items = await asyncio.to_thread(reminders.pending)
     if not items:
         await update.message.reply_text("Nenhum lembrete pendente.")
@@ -236,9 +218,6 @@ async def lembretes_command(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 async def reminder_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Botões dos lembretes (feito, adiar, cancelar). Roda sem bloquear: não espera o Gemini terminar."""
     query = update.callback_query
-    if not is_authorized(query.from_user.id):
-        await query.answer("⛔ Acesso restrito.")
-        return
     _, action, rid = query.data.split(":", 2)
 
     if action == "ok":
@@ -290,6 +269,8 @@ def run_bot() -> None:
         .build()
     )
 
+    # Portão único: roda antes de qualquer handler, inclusive os que entrarem depois
+    app.add_handler(TypeHandler(Update, auth_gate), group=-1)
     app.add_handler(CommandHandler(["lembretes", "reminders"], lembretes_command))
     # block=False: o botão responde na hora mesmo com uma mensagem sendo processada pelo Gemini
     app.add_handler(CallbackQueryHandler(reminder_button, pattern=r"^lem:", block=False))
