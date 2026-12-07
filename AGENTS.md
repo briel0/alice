@@ -42,8 +42,9 @@ src/planner.py     cliente da API do Planner (opcional): só cria cartões
 src/treinos.py     cliente da API do Treinos (opcional): registra e tira exercícios do treino do dia, grava peso
 src/cfpick.py      sorteio de problemas do Codeforces para treino de ICPC (opcional, CF_HANDLE); estado em data/cfpick/, cache em .cache/
 src/notificacoes/  filtro de e-mails (item 14): Gmail só leitura, regras, classificador sem ferramentas, alertas e resumos; nunca importa o agente
-scripts/           utilitários de linha de comando (gmail_autorizar.py: OAuth do Gmail, uma vez no PC)
+scripts/           utilitários de linha de comando (gmail_autorizar.py e agenda_autorizar.py: OAuth, uma vez no PC)
 src/reminders.py   lembretes avulsos em data/lembretes.json (bot e MCP escrevem, com trava em .cache/); o bot envia os vencidos
+src/agenda.py      Google Agenda (opcional, token em AGENDA_TOKEN_PATH): cria, lista e desfaz só o que criou
 tests/             testes pytest
 examples/          modelos genéricos dos arquivos de data/
 deploy/            serviço systemd, wrappers e backup para rodar numa VM
@@ -57,7 +58,7 @@ claude-mod/        identidade visual da ALICE dentro do Claude Code
 - Imports absolutos a partir de `src` (`from src.config import ...`).
 - Mantenha simples. Não adicione frameworks, camadas ou features que não foram pedidas.
 - Configuração nova vai em `src/config.py` lida do `.env`, e a chave correspondente vai em `.env.example`.
-- Integrações opcionais (Planner, Treinos, Codeforces) só entram nas ferramentas e no prompt quando estão configuradas no `.env` (`PLANNER_API_URL`, `TREINOS_API_URL`, `CF_HANDLE`).
+- Integrações opcionais (Planner, Treinos, Codeforces, Agenda) só entram nas ferramentas e no prompt quando estão configuradas (`PLANNER_API_URL`, `TREINOS_API_URL`, `CF_HANDLE`, o arquivo de `AGENDA_TOKEN_PATH`).
 - O catálogo de gyms do Codeforces (`gym-discover`) só é montado pela linha de comando: é demorado e nunca vira ferramenta do Gemini.
 - O agente do Telegram só edita tarefas linha a linha (`add_task`, `complete_task`, `move_task`, `remove_task`). Não devolva ao Gemini uma ferramenta que reescreva o arquivo inteiro; reescrita completa só existe no MCP (`update_tasks`).
 

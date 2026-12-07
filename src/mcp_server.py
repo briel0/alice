@@ -10,7 +10,7 @@ Pode ser consumido por:
 
 from pathlib import Path
 from mcp.server.mcpserver import MCPServer
-from src import cfpick, planner, reminders
+from src import agenda, cfpick, planner, reminders
 from src.config import DATA_DIR
 from src.storage import (
     add_task,
@@ -114,6 +114,20 @@ def tool_list_reminders() -> str:
 @server.tool(name="cancel_reminder", description="Cancela o lembrete pendente com esse id (veja os ids em list_reminders).")
 def tool_cancel_reminder(id: str) -> str:
     return reminders.cancel(id)
+
+# Só existem quando há token da agenda (AGENDA_TOKEN_PATH); como no Telegram, só cria e desfaz o que criou
+if agenda.is_enabled():
+    @server.tool(name="add_event", description="Cria um compromisso na Google Agenda do usuário (America/Sao_Paulo). start: ISO 8601 com fuso (ex.: 2026-12-10T18:00-03:00) para compromisso com horário, ou AAAA-MM-DD para prazo de dia inteiro. end: vazio = 1 hora depois. Sem repetição. Devolve a confirmação com o id e avisa se bater com outro evento. Ações do usuário (\"pagar o aluguel\") são lembretes (add_reminder), não eventos.")
+    def tool_add_event(title: str, start: str, end: str = "", location: str = "") -> str:
+        return agenda.create_event(title, start, end, location)
+
+    @server.tool(name="list_events", description="Lista os eventos da Google Agenda de start_day até end_day (inclusive), datas AAAA-MM-DD; end_day vazio é o mesmo dia. No máximo 31 dias.")
+    def tool_list_events(start_day: str, end_day: str = "") -> str:
+        return agenda.list_events(start_day, end_day)
+
+    @server.tool(name="undo_event", description="Desfaz (apaga) um evento criado pela ALICE, pelo id que add_event devolveu. Recusa eventos criados pelo usuário.")
+    def tool_undo_event(id: str) -> str:
+        return agenda.undo_event(id)
 
 # Só existe quando o Planner está configurado (PLANNER_API_URL); como no Telegram, só cria cartões
 if planner.is_enabled():

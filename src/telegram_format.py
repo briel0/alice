@@ -45,9 +45,9 @@ def to_telegram_html(text: str) -> str:
     return "".join(parts)
 
 
-async def reply_formatted(message: Message, text: str) -> None:
+async def reply_formatted(message: Message, text: str, reply_markup=None) -> None:
     """Responde com a formatação convertida; se o Telegram recusar o HTML, manda o texto como veio."""
     try:
-        await message.reply_text(to_telegram_html(text), parse_mode=constants.ParseMode.HTML)
+        await message.reply_text(to_telegram_html(text), parse_mode=constants.ParseMode.HTML, reply_markup=reply_markup)
     except BadRequest:
-        await message.reply_text(text)
+        await message.reply_text(text, reply_markup=reply_markup)

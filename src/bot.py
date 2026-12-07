@@ -15,7 +15,7 @@ from telegram.ext import (
     TypeHandler,
     filters,
 )
-from src import reminders
+from src import agenda, reminders
 from src.config import TELEGRAM_BOT_TOKEN, ALLOWED_TELEGRAM_USER_ID, NOTIF_ATIVO
 from src.storage import read_tasks_markdown
 from src.history import clear_history
@@ -91,8 +91,10 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     
     try:
         # Em outra thread: a chamada ao Gemini é síncrona e travaria o event loop (e o loop de lembretes)
-        reply = await asyncio.to_thread(process_user_message, user_text=text, user_id=update.effective_user.id)
-        await reply_formatted(update.message, reply)
+        events: list[tuple[str, str]] = []
+        reply = await asyncio.to_thread(process_user_message, user_text=text, user_id=update.effective_user.id,
+                                        events_out=events)
+        await reply_formatted(update.message, reply, _undo_markup(events))
     except Exception as e:
         logger.error(f"Erro ao processar mensagem: {e}", exc_info=True)
         await update.message.reply_text(f"❌ Ocorreu um erro ao processar: {e}")
@@ -112,14 +114,16 @@ async def handle_voice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
         await context.bot.send_chat_action(chat_id=update.effective_chat.id, action=constants.ChatAction.TYPING)
         caption = update.message.caption or ""
+        events: list[tuple[str, str]] = []
         reply = await asyncio.to_thread(
             process_user_message,
             user_text=caption if caption else None,
             audio_bytes=audio_bytes,
             mime_type="audio/ogg",
-            user_id=update.effective_user.id
+            user_id=update.effective_user.id,
+            events_out=events,
         )
-        await reply_formatted(update.message, reply)
+        await reply_formatted(update.message, reply, _undo_markup(events))
     except Exception as e:
         logger.error(f"Erro ao processar áudio: {e}", exc_info=True)
         await update.message.reply_text(f"❌ Ocorreu um erro ao processar o áudio: {e}")
@@ -256,6 +260,43 @@ async def reminder_button(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     except BadRequest as e:
         logger.warning(f"Não consegui editar a mensagem do lembrete: {e}")
 
+# --- Agenda ---
+# Cada evento que a ALICE cria vem com um botão Desfazer na própria resposta (docs/decisoes/agenda.md).
+# O agenda.undo_event só apaga eventos com a marca da ALICE, então o botão nunca apaga um evento do usuário.
+
+def _undo_markup(events: list[tuple[str, str]]) -> InlineKeyboardMarkup | None:
+    if not events:
+        return None
+    rows = [[InlineKeyboardButton(f"↩ Desfazer: {title}" if len(events) > 1 else "↩ Desfazer",
+                                  callback_data=f"agd:undo:{event_id}")] for event_id, title in events]
+    return InlineKeyboardMarkup(rows)
+
+async def agenda_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Botão Desfazer de um evento criado pela ALICE. Roda sem bloquear, como os botões dos lembretes."""
+    query = update.callback_query
+    _, action, event_id = query.data.split(":", 2)
+    if action != "undo":
+        await query.answer()
+        return
+    result = await asyncio.to_thread(agenda.undo_event, event_id)
+    done = result.startswith("Evento desfeito")
+    await query.answer("↩ desfeito" if done else result[:190])
+
+    message = query.message
+    if not isinstance(message, Message) or not message.reply_markup:
+        return
+    rows = [[b for b in row if b.callback_data != query.data] for row in message.reply_markup.inline_keyboard]
+    rows = [row for row in rows if row]
+    note = "↩ " + html.escape(result, quote=False) if done else html.escape(result, quote=False)
+    try:
+        await query.edit_message_text(
+            f"{message.text_html}\n— {note}",
+            parse_mode=constants.ParseMode.HTML,
+            reply_markup=InlineKeyboardMarkup(rows) if rows else None,
+        )
+    except BadRequest as e:
+        logger.warning(f"Não consegui editar a mensagem do evento: {e}")
+
 def run_bot() -> None:
     if not TELEGRAM_BOT_TOKEN:
         print("\n❌ Erro: TELEGRAM_BOT_TOKEN não foi configurado no arquivo .env!\n")
@@ -274,6 +315,7 @@ def run_bot() -> None:
     app.add_handler(CommandHandler(["lembretes", "reminders"], lembretes_command))
     # block=False: o botão responde na hora mesmo com uma mensagem sendo processada pelo Gemini
     app.add_handler(CallbackQueryHandler(reminder_button, pattern=r"^lem:", block=False))
+    app.add_handler(CallbackQueryHandler(agenda_button, pattern=r"^agd:", block=False))
     if NOTIF_ATIVO:
         app.add_handler(CommandHandler("filtro", notif_telegram.filtro_command))
         app.add_handler(CallbackQueryHandler(notif_telegram.botao, pattern=r"^ntf:", block=False))

@@ -16,7 +16,7 @@ from src.config import (
     DATA_DIR,
     USER_NAME
 )
-from src import cfpick, planner, reminders, storage, treinos
+from src import agenda, cfpick, planner, reminders, storage, treinos
 from src.treinos import Serie
 from src.storage import read_tasks_markdown
 from src.history import append_message, get_recent_history
@@ -171,6 +171,18 @@ def cancel_reminder(id: str) -> str:
     """Cancela o lembrete pendente com esse id (veja os ids em list_reminders)."""
     return reminders.cancel(id)
 
+def add_event(title: str, start: str, end: str = "", location: str = "") -> str:
+    """Cria um compromisso na Google Agenda do usuário. start: ISO 8601 com fuso (ex.: 2026-12-10T18:00-03:00) para compromisso com horário, ou AAAA-MM-DD para prazo de dia inteiro. end: vazio = 1 hora depois do início. Só cria; avisa se bater com outro evento."""
+    return agenda.create_event(title, start, end, location)
+
+def list_events(start_day: str, end_day: str = "") -> str:
+    """Lista os eventos da Google Agenda de start_day até end_day (inclusive), datas AAAA-MM-DD; end_day vazio é o mesmo dia."""
+    return agenda.list_events(start_day, end_day)
+
+def undo_event(id: str) -> str:
+    """Desfaz (apaga) um evento que a ALICE criou, pelo id que add_event devolveu. Não apaga eventos criados pelo usuário."""
+    return agenda.undo_event(id)
+
 def create_card(title: str, category: str = "", description: str = "") -> str:
     """Cria um cartão no Planner (app de quadros de projetos). Para projetos, ideias grandes e coisas de vários passos. category é parte do nome de uma categoria do Planner; vazio vai para a categoria de entrada. description é opcional. Só cria: não edita, não move, não apaga."""
     return planner.create_card(title, category, description)
@@ -207,6 +219,8 @@ def available_tools() -> list:
     """Ferramentas oferecidas ao Gemini; as do Planner, do Treinos e do Codeforces só quando configurados."""
     tools = [add_task, complete_task, move_task, remove_task, get_current_tasks, add_memory,
              add_reminder, list_reminders, cancel_reminder]
+    if agenda.is_enabled():
+        tools += [add_event, list_events, undo_event]
     if planner.is_enabled():
         tools.append(create_card)
     if treinos.is_enabled():
@@ -234,6 +248,12 @@ def execute_tool(name: str, args: dict) -> str:
         return list_reminders()
     elif name == "cancel_reminder":
         return cancel_reminder(args.get("id", ""))
+    elif name == "add_event" and agenda.is_enabled():
+        return add_event(args.get("title", ""), args.get("start", ""), args.get("end", ""), args.get("location", ""))
+    elif name == "list_events" and agenda.is_enabled():
+        return list_events(args.get("start_day", ""), args.get("end_day", ""))
+    elif name == "undo_event" and agenda.is_enabled():
+        return undo_event(args.get("id", ""))
     elif name == "create_card" and planner.is_enabled():
         return create_card(args.get("title", ""), args.get("category", ""), args.get("description", ""))
     elif name == "log_exercise" and treinos.is_enabled():
@@ -257,7 +277,7 @@ def execute_tool(name: str, args: dict) -> str:
 # mensagem é falsa (docs/decisoes/confirmacao-de-gravacao.md: o modelo imitava "Registrei mais 1 série" sem chamar log_exercise).
 WRITE_TOOLS = {"add_task", "complete_task", "move_task", "remove_task", "add_memory", "add_reminder",
                "cancel_reminder", "create_card", "log_exercise", "remove_exercise", "log_body_weight",
-               "cf_pick", "cf_record", "cf_skip"}
+               "cf_pick", "cf_record", "cf_skip", "add_event", "undo_event"}
 
 CLAIMS_WRITE = re.compile(
     r"(?<!não )(?<!nao )\b(registrei|anotei|adicionei|gravei|salvei|agendei|criei|marquei|movi|apaguei|removi"
@@ -279,7 +299,8 @@ def claims_write(text: str) -> bool:
     return bool(CLAIMS_WRITE.search(text or ""))
 
 
-def _process_with_gemini(user_text: str | None, audio_bytes: bytes | None, mime_type: str, system_prompt: str, history: list[dict]) -> str:
+def _process_with_gemini(user_text: str | None, audio_bytes: bytes | None, mime_type: str, system_prompt: str, history: list[dict],
+                         events_out: list[tuple[str, str]] | None = None) -> str:
     """Processa mensagem ou áudio usando a API do Gemini.
 
     Uma resposta que afirma ter gravado algo sem nenhuma ferramenta de gravação ter rodado nesta mensagem é
@@ -339,6 +360,9 @@ def _process_with_gemini(user_text: str | None, audio_bytes: bytes | None, mime_
             if call.name in WRITE_TOOLS:
                 wrote = True
                 results.append(res)
+            # Evento criado: o bot oferece o botão Desfazer (id e título curto para o rótulo)
+            if call.name == "add_event" and events_out is not None and (event_id := agenda.created_id(res)):
+                events_out.append((event_id, agenda.short_title(res)))
             tool_results.append(types.Part.from_function_response(name=call.name, response={"result": res}))
         contents.append(response.candidates[0].content)
         contents.append(types.Content(role="user", parts=tool_results))
@@ -353,9 +377,12 @@ def process_user_message(
     user_text: str | None = None,
     audio_bytes: bytes | None = None,
     mime_type: str = "audio/ogg",
-    user_id: int | None = None
+    user_id: int | None = None,
+    events_out: list[tuple[str, str]] | None = None,
 ) -> str:
-    """Ponto de entrada único (Telegram e CLI), com o disjuntor de custos antes da chamada."""
+    """Ponto de entrada único (Telegram e CLI), com o disjuntor de custos antes da chamada.
+
+    events_out, se vier, recebe (id, título) de cada evento criado na agenda, para o botão Desfazer."""
     
     # 1. VERIFICA O DISJUNTOR DE SEGURANÇA (Circuit Breaker)
     allowed, block_reason = check_guardrails()
@@ -371,9 +398,10 @@ def process_user_message(
     planner_rules = PLANNER_RULES if planner.is_enabled() else ""
     treinos_rules = TREINOS_RULES if treinos.is_enabled() else ""
     cfpick_rules = CFPICK_RULES if cfpick.is_enabled() else ""
+    agenda_rules = agenda.RULES if agenda.is_enabled() else ""
 
     system_prompt = (
-        f"{BASE_INSTRUCTIONS}\n{user_line}{TASK_RULES}{REMINDER_RULES}{planner_rules}{treinos_rules}{cfpick_rules}\n"
+        f"{BASE_INSTRUCTIONS}\n{user_line}{TASK_RULES}{REMINDER_RULES}{agenda_rules}{planner_rules}{treinos_rules}{cfpick_rules}\n"
         f"[DIRETRIZES PESSOAIS]\n{guidelines}\n\n"
         f"[PERFIL E PRINCÍPIOS DO USUÁRIO]\n{user_profile}\n\n"
         f"[MEMÓRIAS VIVAS APRENDIDAS]\n{memories}\n\n"
@@ -395,7 +423,8 @@ def process_user_message(
             audio_bytes=audio_bytes,
             mime_type=mime_type,
             system_prompt=system_prompt,
-            history=history
+            history=history,
+            events_out=events_out,
         )
     except Exception as e:
         err_msg = str(e)

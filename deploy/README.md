@@ -68,6 +68,25 @@ A ALICE lê o Gmail **só com permissão de leitura** (`gmail.readonly`), a cada
 
 Se o Google revogar a autorização (senha trocada, acesso removido em myaccount.google.com/permissions), a ALICE avisa uma vez e para de ler; refaça os passos 5 e 6 e reinicie a ALICE (o token novo destrava sozinho). O SQLite guarda remetente, assunto e snippet por 30 dias, sem backup.
 
+## Google Agenda (opcional)
+
+A ALICE cria compromissos na agenda pela conversa, lista a agenda e desfaz o que ela mesma criou (`docs/decisoes/agenda.md`). Token separado do Gmail, só com `calendar.events`.
+
+1. No mesmo projeto do Google Cloud do Gmail, ative a **Google Calendar API** e, na tela de consentimento, adicione o escopo `.../auth/calendar.events`. O cliente OAuth "App para computador" é o mesmo.
+2. **No PC**, autorize uma vez (abre o navegador; aceite só a agenda):
+   ```sh
+   uv run python scripts/agenda_autorizar.py caminho/do/client_secret.json
+   scp .cache/calendar-token.json alice-vm:/tmp/calendar-token.json
+   ```
+   Depois apague `.cache/calendar-token.json` do PC.
+3. **Na VM**, no caminho padrão, que o bot e o MCP (que não carrega o `alice.env`) leem:
+   ```sh
+   sudo install -o alice -g alice -m 600 /tmp/calendar-token.json /opt/alice/app/.cache/calendar-token.json && rm /tmp/calendar-token.json
+   sudo systemctl restart alice
+   ```
+
+Se o Google revogar o acesso, as ferramentas respondem que é preciso autorizar de novo: refaça os passos 2 e 3.
+
 ## Wrappers (`deploy/bin`)
 
 - `alice-mcp`: MCP em stdio como `alice` (`sudo -u alice`); não carrega `/etc/alice/alice.env`. Para o MCP também criar cartões no Planner, ponha só `PLANNER_API_URL` (e `PLANNER_INBOX_CATEGORY`, se usar) em `/opt/alice/app/.env` (dono `alice`, `600`). A URL não é segredo. O mesmo vale para o treino de Codeforces: só o `CF_HANDLE` (as chaves da API ficam no `alice.env`).

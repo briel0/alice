@@ -26,12 +26,15 @@ AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 
 
-def main() -> None:
+def autorizar(escopo: str, saida_padrao: str, uso: str) -> None:
+    """Fluxo OAuth de app instalado (PKCE, retorno em 127.0.0.1) que só aceita exatamente `escopo`.
+
+    Também usado por scripts/agenda_autorizar.py, com o escopo da agenda e outro arquivo de saída."""
     if len(sys.argv) < 2:
-        sys.exit(__doc__)
+        sys.exit(uso)
     cliente = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     cliente = cliente.get("installed") or cliente.get("web") or cliente
-    saida = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(".cache/gmail-token.json")
+    saida = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(saida_padrao)
 
     estado = secrets.token_urlsafe(16)
     verificador = secrets.token_urlsafe(48)
@@ -56,7 +59,7 @@ def main() -> None:
         "client_id": cliente["client_id"],
         "redirect_uri": redirect,
         "response_type": "code",
-        "scope": ESCOPO,
+        "scope": escopo,
         "access_type": "offline",
         "prompt": "consent",
         "state": estado,
@@ -83,10 +86,10 @@ def main() -> None:
     }).encode()
     with urllib.request.urlopen(urllib.request.Request(TOKEN_URL, data=dados)) as r:
         token = json.load(r)
-    if ESCOPO not in token.get("scope", "").split():
-        sys.exit("O Google não concedeu o escopo gmail.readonly: abortado.")
-    if set(token.get("scope", "").split()) - {ESCOPO}:
-        sys.exit(f"Escopos a mais concedidos ({token['scope']}): abortado, a ALICE só deve ler o Gmail.")
+    if escopo not in token.get("scope", "").split():
+        sys.exit(f"O Google não concedeu o escopo {escopo}: abortado.")
+    if set(token.get("scope", "").split()) - {escopo}:
+        sys.exit(f"Escopos a mais concedidos ({token['scope']}): abortado, a ALICE só deve ter {escopo}.")
     if "refresh_token" not in token:
         sys.exit("O Google não devolveu refresh_token. Revogue o acesso em myaccount.google.com/permissions e rode de novo.")
 
@@ -97,6 +100,10 @@ def main() -> None:
         "refresh_token": token["refresh_token"],
     }, indent=2) + "\n", encoding="utf-8")
     print(f"Token gravado em {saida}. Copie para a VPS e apague daqui.")
+
+
+def main() -> None:
+    autorizar(ESCOPO, ".cache/gmail-token.json", __doc__)
 
 
 if __name__ == "__main__":

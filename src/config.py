@@ -51,3 +51,8 @@ NOTIF_RULES_FILE = DATA_DIR / "notificacoes-regras.md"
 # Modo sombra (primeira semana): tudo sai com 🧪 e o usuário ainda recebe as notificações do Gmail no celular
 NOTIF_SOMBRA = os.getenv("NOTIF_SOMBRA", "1").strip() not in ("0", "false", "nao", "não")
 NOTIF_ATIVO = bool(NOTIF_GEMINI_API_KEY) and NOTIF_GMAIL_TOKEN_PATH.exists()
+
+# Google Agenda (opcional): token só com calendar.events, gerado por scripts/agenda_autorizar.py e separado do
+# token do Gmail. Sem o arquivo, as ferramentas de agenda não são oferecidas.
+AGENDA_TOKEN_PATH = Path(os.getenv("AGENDA_TOKEN_PATH", "").strip() or BASE_DIR / ".cache" / "calendar-token.json")
+AGENDA_CALENDAR_ID = os.getenv("AGENDA_CALENDAR_ID", "").strip() or "primary"

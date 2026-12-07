@@ -6,6 +6,7 @@ Um arquivo por assunto, com o raciocínio por trás do que foi feito ou decidido
 |---|---|---|
 | `filtro-notificacoes.md` | Filtro de notificações e e-mails (item 14) | Gmail em produção; WhatsApp decidido |
 | `lembretes.md` | Avisos proativos e lembretes (item 12) | MVP em produção |
+| `agenda.md` | Google Agenda: criar, ler e desfazer (item 12) | Em andamento |
 | `confirmacao-de-gravacao.md` | Confirmação falsa de gravação (antigo item 22) | Corrigido |
 | `knowledge-base.md` | Knowledge base (item 15) | Proposta |
 
